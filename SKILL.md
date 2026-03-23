@@ -4,7 +4,7 @@ description: >-
   Web search via Querit.ai API. Use when you need to search the web for
   documentation, current events, facts, or any web content. Returns
   structured results with titles, URLs, and snippets.
-metadata: {"openclaw":{"emoji":"🔎","requires":{"env":["QUERIT_API_KEY"]},"primaryEnv":"QUERIT_API_KEY","install":[{"id":"node","kind":"node","label":"Install npm dependencies"}]}}
+metadata: {"openclaw":{"emoji":"🔎","requires":{"env":["QUERIT_API_KEY"]},"optionalEnv":["TAVILY_API_KEY","SEARCH_PROVIDER"],"primaryEnv":"QUERIT_API_KEY","install":[{"id":"node","kind":"node","label":"Install npm dependencies"}]}}
 ---
 
 # Querit Search
@@ -13,7 +13,11 @@ Web search and content extraction via the Querit.ai API. No browser required.
 
 ## Setup
 
-Needs env: `QUERIT_API_KEY` — get a free key at https://querit.ai (1,000 queries/month).
+Needs one of:
+- `QUERIT_API_KEY` — get a free key at https://querit.ai (1,000 queries/month)
+- `TAVILY_API_KEY` — get a free key at https://app.tavily.com (1,000 credits/month)
+
+Optional: `SEARCH_PROVIDER` — set to `tavily` or `querit` to force a provider. If unset, auto-detects based on which API key is available.
 
 ## Search
 
