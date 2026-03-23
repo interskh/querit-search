@@ -17,7 +17,8 @@ function usage() {
 Fetches a URL and extracts the main content as readable markdown.
 
 Environment:
-  No API key needed — fetches pages directly.`);
+  TAVILY_API_KEY  Used if SEARCH_PROVIDER=tavily or only Tavily key is set
+  No API key needed for direct fetch (default).`);
 }
 
 function createTurndown() {
@@ -113,6 +114,13 @@ async function tavilyExtract(url) {
  * Top-level extraction dispatcher: tries Tavily if configured, falls back to jsdom.
  */
 async function extractWithProvider(url) {
+  const explicit = process.env.SEARCH_PROVIDER;
+  if (explicit && explicit.toLowerCase() === "tavily" && !process.env.TAVILY_API_KEY) {
+    console.error(
+      "Warning: SEARCH_PROVIDER=tavily but TAVILY_API_KEY is not set; falling back to direct fetch"
+    );
+  }
+
   if (useTavily() && process.env.TAVILY_API_KEY) {
     try {
       return await tavilyExtract(url);

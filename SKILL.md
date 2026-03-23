@@ -4,7 +4,7 @@ description: >-
   Web search via Querit.ai API. Use when you need to search the web for
   documentation, current events, facts, or any web content. Returns
   structured results with titles, URLs, and snippets.
-metadata: {"openclaw":{"emoji":"🔎","requires":{"env":["QUERIT_API_KEY"]},"optionalEnv":["TAVILY_API_KEY","SEARCH_PROVIDER"],"primaryEnv":"QUERIT_API_KEY","install":[{"id":"node","kind":"node","label":"Install npm dependencies"}]}}
+metadata: {"openclaw":{"emoji":"🔎","requires":{"env":[]},"optionalEnv":["QUERIT_API_KEY","TAVILY_API_KEY","SEARCH_PROVIDER"],"install":[{"id":"node","kind":"node","label":"Install npm dependencies"}]}}
 ---
 
 # Querit Search
@@ -91,7 +91,7 @@ Raw JSON array of result objects with fields: `url`, `title`, `snippet`, `page_a
 ## Limitations
 
 - Query limited to 72 characters (auto-truncated with warning)
-- Max 100 results per query
+- Max 100 results per query (Querit); max 20 results per query (Tavily)
 - Max 20 domains per site filter
 - Free tier: 1,000 queries/month, 1 QPS
 - Supported languages: english, japanese, korean, german, french, spanish, portuguese
