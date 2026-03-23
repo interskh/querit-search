@@ -7,7 +7,9 @@ Search the web, get structured results, and extract page content as markdown —
 ## Quick Start
 
 1. **Install the skill** (pick one method below)
-2. **Set your API key**: `export QUERIT_API_KEY="your-key-here"`
+2. **Set your API key** (choose one provider):
+   - Querit: `export QUERIT_API_KEY="your-key-here"`
+   - Tavily: `export TAVILY_API_KEY="tvly-your-key-here"`
 3. **Use it**: Ask OpenClaw to "search the web for..." and it handles the rest
 
 ## Installation
@@ -31,17 +33,42 @@ Copy the skill files to `~/.openclaw/skills/querit-search/` and run `npm ci` in 
 
 ## Configuration
 
-Get a free API key at [querit.ai](https://querit.ai) (1,000 queries/month, no credit card required).
+This skill supports two search providers. You only need one.
 
-### Option A: Environment variable
+### Querit (default)
+
+Get a free API key at [querit.ai](https://querit.ai) (1,000 queries/month, no credit card required).
 
 ```bash
 export QUERIT_API_KEY="your-key-here"
 ```
 
-Add to your `~/.bashrc`, `~/.zshrc`, or `~/.profile` to persist.
+### Tavily
 
-### Option B: OpenClaw config
+Get a free API key at [app.tavily.com](https://app.tavily.com) (1,000 credits/month, no credit card required).
+
+```bash
+export TAVILY_API_KEY="tvly-your-key-here"
+```
+
+### Provider Selection
+
+The provider is chosen automatically based on which API key is set. If both keys are present, Querit is used by default. Override with:
+
+```bash
+export SEARCH_PROVIDER="tavily"   # or "querit"
+```
+
+**Tavily-specific notes:**
+- Max 20 results per query (Querit supports up to 100)
+- `--lang` filter is not supported (Querit-only); a warning is printed if used
+- `--country` filter is supported
+- `--date` filter maps to Tavily time ranges: `d1`→day, `w1`→week, `m1`→month, `y1`→year
+- Content extraction (`content.js`) uses Tavily Extract with automatic fallback to the built-in jsdom pipeline
+
+### Additional config methods
+
+#### OpenClaw config
 
 In `~/.openclaw/openclaw.json`:
 
@@ -57,12 +84,13 @@ In `~/.openclaw/openclaw.json`:
 }
 ```
 
-### Option C: .env file
+#### .env file
 
 Create `~/.openclaw/.env`:
 
 ```
 QUERIT_API_KEY=your-key-here
+TAVILY_API_KEY=tvly-your-key-here
 ```
 
 ## Usage Examples

@@ -17,7 +17,8 @@ function usage() {
 Fetches a URL and extracts the main content as readable markdown.
 
 Environment:
-  No API key needed — fetches pages directly.`);
+  TAVILY_API_KEY  Used if SEARCH_PROVIDER=tavily or only Tavily key is set
+  No API key needed for direct fetch (default).`);
 }
 
 function createTurndown() {
@@ -84,6 +85,54 @@ async function extractContent(url) {
   return lines.join("\n");
 }
 
+/**
+ * Determine whether to use Tavily Extract based on SEARCH_PROVIDER / API key presence.
+ */
+function useTavily() {
+  const explicit = process.env.SEARCH_PROVIDER;
+  if (explicit) return explicit.toLowerCase() === "tavily";
+  return !!process.env.TAVILY_API_KEY && !process.env.QUERIT_API_KEY;
+}
+
+/**
+ * Extract content using Tavily Extract API, falling back to jsdom pipeline on failure.
+ */
+async function tavilyExtract(url) {
+  const { tavily } = await import("@tavily/core");
+  const client = tavily({ apiKey: process.env.TAVILY_API_KEY });
+  const response = await client.extract([url], { format: "markdown" });
+
+  if (!response.results || response.results.length === 0) {
+    throw new Error("Tavily Extract returned no results");
+  }
+
+  const result = response.results[0];
+  return result.raw_content || "(no content extracted)";
+}
+
+/**
+ * Top-level extraction dispatcher: tries Tavily if configured, falls back to jsdom.
+ */
+async function extractWithProvider(url) {
+  const explicit = process.env.SEARCH_PROVIDER;
+  if (explicit && explicit.toLowerCase() === "tavily" && !process.env.TAVILY_API_KEY) {
+    console.error(
+      "Warning: SEARCH_PROVIDER=tavily but TAVILY_API_KEY is not set; falling back to direct fetch"
+    );
+  }
+
+  if (useTavily() && process.env.TAVILY_API_KEY) {
+    try {
+      return await tavilyExtract(url);
+    } catch (err) {
+      console.error(
+        `Warning: Tavily Extract failed (${err.message}), falling back to direct fetch`
+      );
+    }
+  }
+  return extractContent(url);
+}
+
 async function main() {
   const url = process.argv[2];
 
@@ -101,7 +150,7 @@ async function main() {
   }
 
   try {
-    const markdown = await extractContent(url);
+    const markdown = await extractWithProvider(url);
     console.log(markdown);
   } catch (err) {
     console.error(`Error extracting content from ${url}: ${err.message}`);

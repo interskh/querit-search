@@ -1,11 +1,86 @@
 #!/usr/bin/env node
 
-// Querit Search CLI — queries the Querit.ai search API
-// No external dependencies; uses Node.js built-in fetch (18+)
+// Querit Search CLI — queries the Querit.ai or Tavily search API
+// Provider is selected via SEARCH_PROVIDER env var or auto-detected by API key presence
 
 const API_URL = "https://api.querit.ai/v1/search";
 const MAX_QUERY_LENGTH = 72;
 const DEFAULT_COUNT = 5;
+
+/**
+ * Select the search provider based on SEARCH_PROVIDER env var
+ * or auto-detect from available API keys.
+ * Returns "tavily" or "querit".
+ */
+function selectProvider() {
+  const explicit = process.env.SEARCH_PROVIDER;
+  if (explicit) {
+    const normalized = explicit.toLowerCase();
+    if (normalized !== "tavily" && normalized !== "querit") {
+      console.error(
+        `Error: SEARCH_PROVIDER must be "tavily" or "querit", got "${explicit}"`
+      );
+      process.exit(1);
+    }
+    return normalized;
+  }
+  // Auto-detect: prefer Tavily if its key is set and Querit key is absent
+  if (process.env.TAVILY_API_KEY && !process.env.QUERIT_API_KEY) {
+    return "tavily";
+  }
+  return "querit";
+}
+
+/**
+ * Map the Querit --date shorthand (d1, w1, m1, y1) to Tavily timeRange values.
+ */
+function mapDateToTimeRange(date) {
+  const mapping = { d1: "day", w1: "week", m1: "month", y1: "year" };
+  return mapping[date] || null;
+}
+
+/**
+ * Perform a search using the Tavily API and return results in the same
+ * shape as the Querit path (array of { title, url, snippet, page_age }).
+ */
+async function tavilySearch(args) {
+  const { tavily } = await import("@tavily/core");
+  const client = tavily({ apiKey: process.env.TAVILY_API_KEY });
+
+  const opts = {
+    maxResults: Math.min(args.count, 20), // Tavily max is 20
+  };
+
+  if (args.siteInclude.length > 0) {
+    opts.includeDomains = args.siteInclude;
+  }
+  if (args.siteExclude.length > 0) {
+    opts.excludeDomains = args.siteExclude;
+  }
+  if (args.date) {
+    const tr = mapDateToTimeRange(args.date);
+    if (tr) opts.timeRange = tr;
+  }
+  if (args.country) {
+    opts.country = args.country.toLowerCase();
+  }
+
+  if (args.count > 20) {
+    console.error(
+      "Warning: Tavily supports max 20 results per query; capping at 20"
+    );
+  }
+
+  const response = await client.search(args.query, opts);
+
+  // Normalize to the shape expected by formatResults()
+  return (response.results || []).map((r) => ({
+    title: r.title,
+    url: r.url,
+    snippet: r.content,
+    page_age: null,
+  }));
+}
 
 function usage() {
   console.error(`Usage: search.js <query> [options]
@@ -21,7 +96,9 @@ Options:
   --json                    Output raw JSON
 
 Environment:
-  QUERIT_API_KEY            Required. Your Querit API key.`);
+  QUERIT_API_KEY            Querit API key (required when using Querit provider)
+  TAVILY_API_KEY            Tavily API key (required when using Tavily provider)
+  SEARCH_PROVIDER           "querit" or "tavily" (auto-detected if unset)`);
 }
 
 function parseArgs(argv) {
@@ -194,43 +271,70 @@ async function main() {
     process.exit(1);
   }
 
-  const apiKey = process.env.QUERIT_API_KEY;
-  if (!apiKey) {
-    console.error(
-      "Error: QUERIT_API_KEY environment variable is not set.\n" +
-        "Get a free API key at https://querit.ai and set it:\n" +
-        '  export QUERIT_API_KEY="your-key-here"'
-    );
-    process.exit(1);
+  const provider = selectProvider();
+  let items;
+
+  if (provider === "tavily") {
+    if (!process.env.TAVILY_API_KEY) {
+      console.error(
+        "Error: TAVILY_API_KEY environment variable is not set.\n" +
+          "Get a free API key at https://app.tavily.com and set it:\n" +
+          '  export TAVILY_API_KEY="tvly-your-key-here"'
+      );
+      process.exit(1);
+    }
+
+    if (args.lang) {
+      console.error(
+        "Warning: --lang filter is not supported by Tavily and will be ignored"
+      );
+    }
+
+    try {
+      items = await tavilySearch(args);
+    } catch (err) {
+      console.error(`Error: Tavily API request failed — ${err.message}`);
+      process.exit(1);
+    }
+  } else {
+    const apiKey = process.env.QUERIT_API_KEY;
+    if (!apiKey) {
+      console.error(
+        "Error: QUERIT_API_KEY environment variable is not set.\n" +
+          "Get a free API key at https://querit.ai and set it:\n" +
+          '  export QUERIT_API_KEY="your-key-here"'
+      );
+      process.exit(1);
+    }
+
+    const payload = buildPayload(args);
+
+    let data;
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      data = await res.json();
+    } catch (err) {
+      console.error(`Error: API request failed — ${err.message}`);
+      process.exit(1);
+    }
+
+    if (data.error_code && data.error_code !== 200) {
+      console.error(
+        `Error: API returned error ${data.error_code}: ${data.error_msg || "Unknown error"}`
+      );
+      process.exit(1);
+    }
+
+    items = data.results?.result || [];
   }
-
-  const payload = buildPayload(args);
-
-  let data;
-  try {
-    const res = await fetch(API_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    });
-
-    data = await res.json();
-  } catch (err) {
-    console.error(`Error: API request failed — ${err.message}`);
-    process.exit(1);
-  }
-
-  if (data.error_code && data.error_code !== 200) {
-    console.error(
-      `Error: API returned error ${data.error_code}: ${data.error_msg || "Unknown error"}`
-    );
-    process.exit(1);
-  }
-
-  const items = data.results?.result || [];
 
   if (items.length === 0) {
     console.log("No results found.");
